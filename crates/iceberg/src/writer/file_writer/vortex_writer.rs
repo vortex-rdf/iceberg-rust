@@ -123,14 +123,11 @@ impl FileWriter for VortexWriter {
             self.batches.into_iter().map(Ok),
             arrow_schema,
         ));
-        let built = reader
-            .into_vortex_array(LAYOUT, self.indexes)
-            .await
-            .map_err(vortex_err)?;
-        let store = VortexRdfStore::from_built(built).map_err(vortex_err)?;
-        let record_count = store.size().await.map_err(vortex_err)? as u64;
+        let built = reader.into_vortex_array(LAYOUT, self.indexes).await?;
+        let store = VortexRdfStore::from_built(built)?;
+        let record_count = store.size().await? as u64;
         let (lower_bounds, upper_bounds) = term_bounds(schema, &store).await?;
-        let bytes = store.to_bytes().await.map_err(vortex_err)?;
+        let bytes = store.to_bytes().await?;
         let file_size = bytes.len();
 
         self.output_file.write(Bytes::from(bytes)).await?;
@@ -163,8 +160,7 @@ async fn term_bounds(
     let unexpected = |msg: &str| Error::new(ErrorKind::Unexpected, msg.to_string());
     let columns = store
         .code_columns_gathered()
-        .await
-        .map_err(vortex_err)?
+        .await?
         .ok_or_else(|| unexpected("Vortex-RDF store has no dictionary code columns."))?;
     let dict = store
         .dict_reader()
@@ -188,8 +184,7 @@ async fn term_bounds(
 
         let terms_res: Result<Vec<String>> = dict
             .decode_many(&[min, max])
-            .await
-            .map_err(vortex_err)?
+            .await?
             .into_iter()
             .map(|term| term.ok_or_else(|| unexpected("Vortex-RDF term code is out of range.")))
             .collect();
@@ -214,10 +209,6 @@ impl CurrentFileStatus for VortexWriter {
     fn current_written_size(&self) -> usize {
         self.buffered_bytes
     }
-}
-
-fn vortex_err(err: VortexRdfError) -> Error {
-    Error::new(ErrorKind::DataInvalid, "Failed to build vortex-rdf file.").with_source(err)
 }
 
 #[cfg(test)]

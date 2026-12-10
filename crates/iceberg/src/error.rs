@@ -385,6 +385,13 @@ define_from_err!(
     "Failure in conversion with avro"
 );
 
+#[cfg(feature = "vortex")]
+define_from_err!(
+    vortex_rdf_core::VortexRdfError,
+    ErrorKind::DataInvalid,
+    "Failure in vortex-rdf operation"
+);
+
 define_from_err!(
     url::ParseError,
     ErrorKind::DataInvalid,
