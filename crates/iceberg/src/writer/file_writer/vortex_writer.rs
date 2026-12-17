@@ -160,8 +160,7 @@ async fn term_bounds(
     let unexpected = |msg: &str| Error::new(ErrorKind::Unexpected, msg.to_string());
     let columns = store
         .code_columns_gathered()
-        .await?
-        .ok_or_else(|| unexpected("Vortex-RDF store has no dictionary code columns."))?;
+        .await?;
     let dict = store
         .dict_reader()
         .ok_or_else(|| unexpected("Vortex-RDF store has no term dictionary."))?;
