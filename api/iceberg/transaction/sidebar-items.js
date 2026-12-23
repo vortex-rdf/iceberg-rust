@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["SnapshotTarget"],"struct":["ActionCommit","AddColumn","ExpireSnapshotsAction","FastAppendAction","ManageSnapshotsAction","ReplaceSortOrderAction","Transaction","UpdateLocationAction","UpdatePropertiesAction","UpdateSchemaAction","UpdateStatisticsAction","UpgradeFormatVersionAction"],"trait":["ApplyTransactionAction"]};
