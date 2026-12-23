@@ -117,6 +117,13 @@ impl PuffinWriter {
         Ok(())
     }
 
+    /// The metadata of the blobs added so far, in the order they were added. Each entry's
+    /// `offset` and `length` are where the blob sits in the file, which a deletion vector's
+    /// manifest entry must repeat as `content_offset` and `content_size_in_bytes`.
+    pub fn written_blobs_metadata(&self) -> &[BlobMetadata] {
+        &self.written_blobs_metadata
+    }
+
     /// Finalizes the Puffin file and returns its stored size.
     pub async fn close(mut self) -> Result<IoFileMetadata> {
         self.write_header_once().await?;

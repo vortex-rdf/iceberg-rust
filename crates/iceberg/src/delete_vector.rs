@@ -92,6 +92,30 @@ impl DeleteVector {
         self.inner.is_empty()
     }
 
+    /// Whether `pos` is deleted.
+    pub fn contains(&self, pos: u64) -> bool {
+        self.inner.contains(pos)
+    }
+
+    /// Encodes this vector as a `deletion-vector-v1` Puffin blob, the layout
+    /// [`deserialize`](Self::deserialize) reads: the roaring bitmap in the portable 64-bit
+    /// format, framed by a length prefix, the magic and a CRC-32.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unexpected`] if the roaring bitmap fails to serialize.
+    pub fn serialize(&self) -> Result<Vec<u8>> {
+        let mut vector = Vec::with_capacity(self.inner.serialized_size());
+        self.inner.serialize_into(&mut vector).map_err(|e| {
+            Error::new(
+                ErrorKind::Unexpected,
+                "failed to serialize deletion-vector-v1 roaring payload",
+            )
+            .with_source(e)
+        })?;
+        Ok(frame_dv_blob(&vector))
+    }
+
     /// Returns the deleted positions as ascending, non-overlapping half-open ranges.
     ///
     /// Adjacent ranges may not be merged (a run is split at each 2^32 boundary), so callers
@@ -444,11 +468,9 @@ impl BitOrAssign for DeleteVector {
     }
 }
 
-// Reproduces Iceberg-Java's `deletion-vector-v1` framing so tests can round-trip through
-// `deserialize` without a Java writer, and so other test modules can build blob fixtures.
-// Cross-implementation golden fixtures produced by Iceberg-Java are tracked separately; this
-// only checks that our decode matches our encode.
-#[cfg(test)]
+// Reproduces Iceberg-Java's `deletion-vector-v1` framing: `serialize` writes blobs with it, and
+// test modules build blob fixtures with it. Cross-implementation golden fixtures produced by
+// Iceberg-Java are tracked separately; the tests only check that our decode matches our encode.
 pub(crate) fn frame_dv_blob(vector: &[u8]) -> Vec<u8> {
     let body_len = DV_MAGIC_BYTES + vector.len();
     let mut blob = Vec::with_capacity(DV_LENGTH_PREFIX_BYTES + body_len + DV_CRC_BYTES);
@@ -779,9 +801,23 @@ mod tests {
     }
 
     fn encode_dv_blob(dv: &DeleteVector) -> Vec<u8> {
-        let mut vector = Vec::with_capacity(dv.inner.serialized_size());
-        dv.inner.serialize_into(&mut vector).unwrap();
-        frame_dv_blob(&vector)
+        dv.serialize().unwrap()
+    }
+
+    #[test]
+    fn test_serialize_roundtrip_mixed() {
+        for dv in mixed_delete_vectors() {
+            let decoded = DeleteVector::deserialize(&dv.serialize().unwrap()).unwrap();
+            assert_eq!(sorted(&decoded), sorted(&dv));
+        }
+    }
+
+    #[test]
+    fn test_contains() {
+        let dv = dv_of([3u64, 1 << 33]);
+        assert!(dv.contains(3));
+        assert!(dv.contains(1 << 33));
+        assert!(!dv.contains(4));
     }
 
     fn dv_of(positions: impl IntoIterator<Item = u64>) -> DeleteVector {
