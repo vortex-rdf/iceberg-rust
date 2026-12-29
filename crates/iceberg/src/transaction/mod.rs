@@ -340,6 +340,7 @@ mod tests {
     use std::collections::HashMap;
     use std::fs::File;
     use std::io::BufReader;
+    use std::pin::Pin;
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use crate::catalog::{MockCatalog, UpdateTableResult};
@@ -562,10 +563,23 @@ mod tests {
         mock_catalog
             .expect_update_table()
             .times(expected_calls)
-            .returning_st(move |_| {
-                if let Some(success_after_attempts) = success_after_attempts {
-                    attempts.fetch_add(1, Ordering::SeqCst);
-                    if attempts.load(Ordering::SeqCst) <= success_after_attempts {
+            .returning_st(
+                move |_| -> Pin<Box<dyn Future<Output = crate::Result<UpdateTableResult>> + Send>> {
+                    if let Some(success_after_attempts) = success_after_attempts {
+                        attempts.fetch_add(1, Ordering::SeqCst);
+                        if attempts.load(Ordering::SeqCst) <= success_after_attempts {
+                            Box::pin(async move {
+                                Err(Error::new(
+                                    ErrorKind::Commit(CommitErrorKind::Conflict),
+                                    "Commit conflict",
+                                )
+                                .with_retryable(true))
+                            })
+                        } else {
+                            Box::pin(async move { UpdateTableResult::from_table(&make_v2_table()) })
+                        }
+                    } else {
+                        // Always fail with retryable error
                         Box::pin(async move {
                             Err(Error::new(
                                 ErrorKind::Commit(CommitErrorKind::Conflict),
@@ -573,20 +587,9 @@ mod tests {
                             )
                             .with_retryable(true))
                         })
-                    } else {
-                        Box::pin(async move { UpdateTableResult::from_table(&make_v2_table()) })
                     }
-                } else {
-                    // Always fail with retryable error
-                    Box::pin(async move {
-                        Err(Error::new(
-                            ErrorKind::Commit(CommitErrorKind::Conflict),
-                            "Commit conflict",
-                        )
-                        .with_retryable(true))
-                    })
-                }
-            });
+                },
+            );
 
         mock_catalog
     }
